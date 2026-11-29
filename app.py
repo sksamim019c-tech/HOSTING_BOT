@@ -51,7 +51,7 @@ YOUR_USERNAME = YOUR_USERNAME or '@sksefaofficial7'
 UPDATE_CHANNEL = UPDATE_CHANNEL or 'https://t.me/SK_SEFA_tech'
 if not UPDATE_CHANNEL.startswith('http'):
     UPDATE_CHANNEL = 'https://t.me/' + UPDATE_CHANNEL.lstrip('@')
-YOUTUBE_CHANNEL = 'https://instagram.com/sksefa.official'
+YOUTUBE_CHANNEL = 'https://instagram.com/sksefa.official78'
 CHANNEL_USERNAME = '@' + UPDATE_CHANNEL.rstrip('/').split('/')[-1]
 
 BASE_DIR = Path(__file__).parent.absolute()
