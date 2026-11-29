@@ -46,9 +46,9 @@ except ValueError:
     logger.error("OWNER_ID or ADMIN_ID must be valid integers!")
     raise
 
-YOUR_USERNAME = '@sksefa.official'
-UPDATE_CHANNEL = 'https://instagram.com/sksefa.official'
-YOUTUBE_CHANNEL = 'https://instagram.com/sksefa.official'
+YOUR_USERNAME = os.getenv('YOUR_USERNAME', '@sksefa.official')
+UPDATE_CHANNEL = os.getenv('UPDATE_CHANNEL', 'https://t.me/SK_SEFA_tech')
+YOUTUBE_CHANNEL = os.getenv('YOUTUBE_CHANNEL', '')
 CHANNEL_USERNAME = '@' + UPDATE_CHANNEL.rstrip('/').split('/')[-1]
 
 BASE_DIR = Path(__file__).parent.absolute()
@@ -278,7 +278,7 @@ def get_main_keyboard(user_id):
              InlineKeyboardButton(text="⚡ Bot Speed", callback_data="bot_speed")],
             [InlineKeyboardButton(text="📊 My Stats", callback_data="statistics"),
              InlineKeyboardButton(text="👑 Admin Panel", callback_data="admin_panel")],
-            [InlineKeyboardButton(text="💬 Contact", url=f"https://instagram.com/{YOUR_USERNAME.replace('@', '')}")]
+            [InlineKeyboardButton(text="💬 Contact", url=f"https://t.me/{YOUR_USERNAME.replace('@', '')}")]
         ])
     else:
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -288,7 +288,7 @@ def get_main_keyboard(user_id):
             [InlineKeyboardButton(text="🔍 Search Files", callback_data="search_files"),
              InlineKeyboardButton(text="⚡ Bot Speed", callback_data="bot_speed")],
             [InlineKeyboardButton(text="📊 My Stats", callback_data="statistics")],
-            [InlineKeyboardButton(text="💬 Contact Owner", url=f"https://instagram.com/{YOUR_USERNAME.replace('@', '')}")]
+            [InlineKeyboardButton(text="💬 Contact Owner", url=f"https://t.me/{YOUR_USERNAME.replace('@', '')}")]
         ])
     return keyboard
 
@@ -327,9 +327,9 @@ def build_welcome_text(user_id: int, full_name: str) -> str:
 
 ━━━━━━━━━━━━━━━━━━━━
 📢 <b>Updates:</b> {UPDATE_CHANNEL}
-📸 <b>Instagram:</b> {YOUTUBE_CHANNEL}
+🎥 <b>YouTube:</b> {YOUTUBE_CHANNEL}
 
-⚡ <b>Developed by</b> @sksefa.official
+⚡ <b>Developed by</b> SKSEFA
 🔒 <b>Version:</b> 2.0"""
 
 @dp.message(Command("start"))
