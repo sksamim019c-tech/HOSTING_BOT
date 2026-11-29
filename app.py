@@ -46,12 +46,10 @@ except ValueError:
     logger.error("OWNER_ID or ADMIN_ID must be valid integers!")
     raise
 
-YOUR_USERNAME = (YOUR_USERNAME or '@Hackerwibes9').strip()
-if YOUR_USERNAME and not YOUR_USERNAME.startswith('@'):
-    YOUR_USERNAME = '@' + YOUR_USERNAME
-UPDATE_CHANNEL = (UPDATE_CHANNEL or 'https://t.me/geniushackertools').strip()
-YOUTUBE_CHANNEL = os.getenv('YOUTUBE_CHANNEL', 'https://youtube.com/@geniushacker29').strip()
-CHANNEL_USERNAME = '@' + UPDATE_CHANNEL.rstrip('/').split('/')[-1].lstrip('@')
+YOUR_USERNAME = '@Hackerwibes9'
+UPDATE_CHANNEL = 'https://t.me/geniushackertools'
+YOUTUBE_CHANNEL = 'https://youtube.com/@geniushacker29'
+CHANNEL_USERNAME = '@' + UPDATE_CHANNEL.rstrip('/').split('/')[-1]
 
 BASE_DIR = Path(__file__).parent.absolute()
 UPLOAD_BOTS_DIR = BASE_DIR / 'upload_bots'
@@ -523,4 +521,9 @@ async def callback_search_files(callback: types.CallbackQuery):
 
 ━━━━━━━━━━━━━━━━━━━━
 To search, use:
-<code>/search file
+<code>/search filename</code>
+"""
+    
+    back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📁 View All Files", callback_data="check_files")],
+        [InlineKeyboardButton(text
