@@ -8,6 +8,7 @@ import importlib.util
 import psutil
 import sqlite3
 import hashlib
+import time
 import html
 import json
 import zipfile
@@ -2286,7 +2287,7 @@ def _collect():
             'uploads': bot_stats.get('total_uploads', 0), 'downloads': bot_stats.get('total_downloads', 0),
             'runs': bot_stats.get('total_runs', 0), 'locked': bot_locked,
             'uptime': f"{up.days}d {up.seconds // 3600}h {(up.seconds % 3600) // 60}m",
-            'files_list': [{'owner': u, 'name': f[0], 'type': f[1], 'on': f'{u}_{f[0]}' in bot_scripts and bot_scripts[f'{u}_{f[0]}']['process'].poll() is None} for u, fl in user_files.items() for f in fl][:500], 'ram_mb': ram, 'cpu': psutil.cpu_percent(interval=None), 'running': running, 'users': users, 'types': types, 'top': top, **extra}
+            'files_list': [{'owner': u, 'name': f[0], 'type': f[1], 'on': f'{u}_{f[0]}' in bot_scripts and bot_scripts[f'{u}_{f[0]}']['process'].poll() is None} for u, fl in user_files.items() for f in fl][:500], 'ram_mb': ram, 'cpu': psutil.cpu_percent(interval=None), 'running': running, 'google': google_users(), 'users': users, 'types': types, 'top': top, **extra}
 
 def _stop_script(key):
     info = bot_scripts.get(key)
@@ -2349,6 +2350,16 @@ async def panel_action(request):
             if r['owner'] == uid:
                 _stop_script(r['key'])
         return web.json_response({'ok': True, 'msg': f'{uid} banned'})
+    if act in ('approve', 'reject'):
+        if uid is None or google_status(uid) is None:
+            return web.json_response({'ok': False, 'msg': 'User nahi mila'})
+        status = 'approved' if act == 'approve' else 'rejected'
+        _g_query('UPDATE google_users SET status = ? WHERE uid = ?', (status, uid))
+        if status == 'rejected':
+            for r in _running_list():
+                if r['owner'] == uid:
+                    _stop_script(r['key'])
+        return web.json_response({'ok': True, 'msg': 'Approve ho gaya' if act == 'approve' else 'Reject kar diya'})
     if act == 'unban':
         banned_users.discard(uid)
         _db('DELETE FROM banned_users WHERE user_id = ?', (uid,))
@@ -2403,11 +2414,14 @@ input,textarea{background:#0b0f17;color:#e6edf3;border:1px solid #30363d;border-
 .hb div{flex:1;background:#1a2438;border-radius:4px;height:8px}.hb div div{background:#1f6feb;height:8px}.hb em{font-style:normal;color:#9aa7b5;width:28px;text-align:right}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:8px;display:none;font-size:13px;z-index:99}
 @media(max-width:760px){#side{left:-230px}#side.open{left:0}#main{margin-left:0}#top{display:flex}}
+body{background:radial-gradient(circle at 80% 0,#2a1a52 0,transparent 40%),#07060f}#side{background:#100d1c;border-color:#e6b85c44}
+.card,.box{background:linear-gradient(160deg,#1b1730,#0d0b18);border-color:#e6b85c55;box-shadow:0 10px 24px #0007}.n{color:#ffd978}
+.nav.on,.b{background:linear-gradient(135deg,#fff0b8,#e6b04a 55%,#b57a16)!important;color:#2b1a00!important;font-weight:700}.logo span{color:#ffd978}
 </style></head><body>
 <div id="side"><div class="logo">🚀 Sksefa <span>HostBot</span></div>
 <button class="nav on" data-p="over">📊 Overview</button><button class="nav" data-p="bots">🤖 Running Bots</button>
 <button class="nav" data-p="files">📁 All Files</button><button class="nav" data-p="users">👥 Users</button>
-<button class="nav" data-p="cast">📢 Broadcast</button><button class="nav" data-p="set">⚙️ Settings</button>
+<button class="nav" data-p="appr">✅ Approvals</button><button class="nav" data-p="cast">📢 Broadcast</button><button class="nav" data-p="set">⚙️ Settings</button>
 <a class="nav" href="/" style="text-decoration:none">🌐 Website</a><div class="side-foot">Developed by @sksefa.official</div></div>
 <div id="main"><div id="top"><button class="a b" onclick="$('side').classList.toggle('open')">☰ Menu</button><b>Sksefa HostBot</b></div>
 <h2 id="ttl"></h2><div class="sub" id="st"></div><div id="view"></div></div><div id="toast"></div>
@@ -2419,7 +2433,7 @@ async function act(b){try{const r=await fetch('/admin/action',{method:'POST',hea
 document.querySelectorAll('button.nav').forEach(b=>b.onclick=()=>{P=b.dataset.p;document.querySelectorAll('button.nav').forEach(x=>x.classList.toggle('on',x==b));$('side').classList.remove('open');render()});
 const card=(l,n)=>`<div class="card"><div class="n">${esc(n)}</div><div class="l">${l}</div></div>`;
 function bots(){return `<div class="box wrap"><table><tr><th>User</th><th>File</th><th>Type</th><th>Start</th><th></th></tr>`+(D.running.map(r=>`<tr><td>${r.owner}</td><td>${esc(r.file)}</td><td>${esc(r.type)}</td><td>${esc(r.since)}</td><td><button class="a r" onclick='act({action:"stop_script",key:${JSON.stringify(r.key)}})'>Stop</button></td></tr>`).join('')||'<tr><td colspan=5>Koi bot nahi chal raha</td></tr>')+`</table></div>`}
-function render(){if(!D)return;const T={over:'Overview',bots:'Running Bots',files:'All Files',users:'Users',cast:'Broadcast',set:'Settings'};$('ttl').textContent=T[P];
+function render(){if(!D)return;const T={over:'Overview',bots:'Running Bots',files:'All Files',users:'Users',cast:'Broadcast',set:'Settings',appr:'Approvals'};$('ttl').textContent=T[P];
 $('st').textContent=(D.locked?'🔒 Maintenance mode':'✅ Bot active')+' • uptime '+D.uptime+' • auto-refresh 15s';let h='';
 if(P=='over'){const mx=Math.max(1,...D.joins7.map(x=>x[1])),tt=Math.max(1,...Object.values(D.types));
 h=`<div class="grid">${card('👥 Total Members',D.total_users)}${card('🆕 New today',D.new_today)}${card('🔥 Active 24h',D.active24)}${card('🟢 Bots running',D.running_now)}${card('📁 Files',D.total_files)}${card('🚫 Banned',D.banned)}${card('👑 Admins',D.admins)}${card('📤 Uploads',D.uploads)}${card('📥 Downloads',D.downloads)}${card('▶️ Script runs',D.runs)}${card('🧠 RAM MB',D.ram_mb)}${card('⚙️ CPU %',D.cpu)}</div>
@@ -2430,6 +2444,7 @@ h=`<div class="grid">${card('👥 Total Members',D.total_users)}${card('🆕 New
 if(P=='bots')h=bots();
 if(P=='files')h=`<input placeholder="🔍 File ya user ID search..." value="${esc(Q)}" oninput="Q=this.value;render()" style="margin-bottom:10px"><div class="box wrap"><table><tr><th>User</th><th>File</th><th>Type</th><th>Status</th></tr>`+(D.files_list.filter(f=>(f.name+f.owner).toLowerCase().includes(Q.toLowerCase())).map(f=>`<tr><td>${f.owner}</td><td>${esc(f.name)}</td><td>${esc(f.type)}</td><td><span class="tag ${f.on?'t-on':'t-off'}">${f.on?'Running':'Stopped'}</span></td></tr>`).join('')||'<tr><td colspan=4>Koi file nahi</td></tr>')+`</table></div>`;
 if(P=='users')h=`<input placeholder="🔍 User ID search..." value="${esc(Q)}" oninput="Q=this.value;render()" style="margin-bottom:10px"><div class="box wrap"><table><tr><th>User ID</th><th>Joined</th><th>Last active</th><th>Files</th><th>Run</th><th>Tags</th><th></th></tr>`+(D.users.filter(u=>String(u.id).includes(Q)).map(u=>`<tr><td>${u.id}</td><td>${esc(u.joined)}</td><td>${esc(u.last)}</td><td>${u.files}</td><td>${u.running}</td><td>${u.banned?'🚫':''}${u.admin?'👑':''}</td><td>${u.banned?`<button class="a g" onclick="act({action:'unban',user_id:${u.id}})">Unban</button>`:`<button class="a r" onclick="act({action:'ban',user_id:${u.id}})">Ban</button>`} <button class="a" onclick="act({action:'stop_user',user_id:${u.id}})">Stop bots</button></td></tr>`).join('')||'<tr><td colspan=7>Koi user nahi</td></tr>')+`</table></div>`;
+if(P=='appr')h=`<div class="box wrap"><table><tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>`+((D.google||[]).map(g=>`<tr><td>${esc(g.name)}</td><td>${esc(g.email)}</td><td>${esc(g.status)}</td><td>${g.status!='approved'?`<button class="a g" onclick="act({action:'approve',user_id:${g.id}})">Approve</button> `:''}${g.status!='rejected'?`<button class="a r" onclick="act({action:'reject',user_id:${g.id}})">Reject</button>`:''}</td></tr>`).join('')||'<tr><td colspan=4>Koi Google user nahi</td></tr>')+`</table></div>`;
 if(P=='cast')h=`<div class="box"><b>📢 Saare users ko message</b><textarea id="bc" rows="5" placeholder="Message likho..." style="margin:10px 0"></textarea><button class="a b" onclick="cast()">Send to all users</button></div>`;
 if(P=='set')h=`<div class="box"><b>Bot control</b><div class="row" style="margin-top:10px"><button class="a b" onclick="act({action:'lock'})">🔒 Lock / Unlock bot</button><button class="a r" onclick="if(confirm('Saare bots stop karein?'))act({action:'stop_all'})">🛑 Stop ALL bots</button></div></div><div class="box"><b>Manual ban / unban</b><div class="row" style="margin-top:10px"><input id="uid" placeholder="User ID" inputmode="numeric"><button class="a r" onclick="m('ban')">Ban</button><button class="a g" onclick="m('unban')">Unban</button></div></div>`;
 $('view').innerHTML=h;const i=document.querySelector('#view input[oninput]');if(i&&Q){i.focus();i.setSelectionRange(Q.length,Q.length)}}
@@ -2466,7 +2481,7 @@ footer{text-align:center;color:#6b7785;padding:28px 10px;font-size:13px;border-t
 <div class="hero"><div class="badge">🆓 100% Free &bull; Unlimited Uploads</div>
 <h1>Apne Bots ko <span>24/7</span> Host Karo<br>Seedha Telegram Se</h1>
 <p>Python (.py), Node.js (.js) ya ZIP file bhejo, dependencies khud install hongi aur bot chalu. Koi premium plan nahi, koi limit nahi.</p>
-<a class="btn p" href="__BOTLINK__">🚀 Start on Telegram</a><a class="btn s" href="__CHANNEL__">📢 Updates Channel</a></div>
+<a class="btn p" href="__BOTLINK__">🚀 Start on Telegram</a><a class="btn s" href="/login">🔐 Login</a><a class="btn s" href="__CHANNEL__">📢 Updates Channel</a></div>
 <div class="stats"><div class="st"><b>__USERS__</b><small>Users</small></div><div class="st"><b>__RUNNING__</b><small>Bots running now</small></div><div class="st"><b>__FILES__</b><small>Files hosted</small></div></div>
 <section id="features"><h2>Features</h2><div class="g">
 <div class="f"><h3>📤 Easy Upload</h3><p>.py, .js aur .zip files seedha Telegram chat se upload karo.</p></div>
@@ -2501,6 +2516,471 @@ async def landing_page(request):
             .replace('__FILES__', str(sum(len(f) for f in user_files.values()))))
     return web.Response(text=page, content_type='text/html')
 
+# ── USER WEBSITE: har user ko sirf apni files ────────
+WEB_SECRET = os.urandom(32)          # restart par purane login khatam
+WEB_SESSION_SECONDS = 7 * 24 * 3600
+MAX_UPLOAD = 20 * 1024 * 1024
+_starting = set()
+
+def make_web_token(uid, now=None):
+    exp = int(now or time.time()) + WEB_SESSION_SECONDS
+    body = f"{uid}.{exp}"
+    return body + "." + hmac.new(WEB_SECRET, body.encode(), hashlib.sha256).hexdigest()
+
+def read_web_token(token):
+    try:
+        uid, exp, sig = token.split('.')
+        good = hmac.new(WEB_SECRET, f"{uid}.{exp}".encode(), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(sig.encode(), good.encode()) and int(exp) > time.time():
+            return int(uid)
+    except Exception:
+        pass
+    return None
+
+@dp.message(Command("web"))
+async def cmd_web(message: types.Message):
+    uid = message.from_user.id
+    if message.chat.type != 'private':
+        await message.answer("🔒 Ye command bot ki private chat mein bhejo.")
+        return
+    if uid in banned_users:
+        await message.answer("🚫 You are banned from using this bot!")
+        return
+    base = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
+    if not base:
+        await message.answer("❌ Website ka link set nahi hai (RENDER_EXTERNAL_URL).")
+        return
+    token = make_web_token(uid)
+    await message.answer(
+        f"🌐 <b>Tumhari private website</b>\n\n<a href=\"{base}/my#{token}\">Yahan tap karke kholo</a>\n\n"
+        f"Password se login: {base}/login (pehle /setpass bhejo)\n\n"
+        "⚠️ Ye link kisi ko mat dena.",
+        parse_mode="HTML", disable_web_page_preview=True)
+
+_fails = {}
+
+def _pass_hash(password, salt):
+    return hashlib.pbkdf2_hmac('sha256', password.encode(), salt, 200000).hex()
+
+def _pass_table():
+    _db('CREATE TABLE IF NOT EXISTS web_pass (user_id INTEGER PRIMARY KEY, salt TEXT, hash TEXT)')
+
+def set_web_password(uid, password):
+    salt = os.urandom(16)
+    _pass_table()
+    _db('INSERT OR REPLACE INTO web_pass (user_id, salt, hash) VALUES (?, ?, ?)',
+        (uid, salt.hex(), _pass_hash(password, salt)))
+
+def check_web_password(uid, password):
+    _pass_table()
+    conn = sqlite3.connect(DATABASE_PATH)
+    row = conn.execute('SELECT salt, hash FROM web_pass WHERE user_id = ?', (uid,)).fetchone()
+    conn.close()
+    return bool(row) and hmac.compare_digest(_pass_hash(password, bytes.fromhex(row[0])), row[1])
+
+@dp.message(Command("setpass"))
+async def cmd_setpass(message: types.Message):
+    uid = message.from_user.id
+    if message.chat.type != 'private':
+        await message.answer("🔒 Ye command bot ki private chat mein bhejo.")
+        return
+    if uid in banned_users:
+        await message.answer("🚫 You are banned from using this bot!")
+        return
+    args = message.text.split(maxsplit=1)
+    password = args[1].strip() if len(args) == 2 else ''
+    try:
+        await message.delete()      # chat mein password na rahe
+    except Exception:
+        pass
+    if not 8 <= len(password) <= 64:
+        await message.answer("Aise bhejo: /setpass tumhara_password (8 se 64 akshar)")
+        return
+    set_web_password(uid, password)
+    _fails.pop(uid, None)
+    base = os.getenv('RENDER_EXTERNAL_URL', '').rstrip('/')
+    await message.answer(
+        f"✅ <b>Password set ho gaya!</b>\n\n🌐 Login page: {base}/login\n"
+        f"🆔 Telegram ID: <code>{uid}</code>\n🔑 Password: jo tumne abhi set kiya",
+        parse_mode="HTML")
+
+async def my_login(request):
+    try:
+        d = await request.json()
+        uid, password = int(str(d.get('id', '')).strip()), str(d.get('password', ''))[:64]
+    except Exception:
+        return web.json_response({'ok': False, 'msg': 'ID ya password galat hai'})
+    now = time.time()
+    recent = [t for t in _fails.get(uid, []) if now - t < 900]
+    if len(recent) >= 5:
+        return web.json_response({'ok': False, 'msg': 'Bahut galat koshish. 15 minute baad try karo.'})
+    if uid in banned_users or not await asyncio.to_thread(check_web_password, uid, password):
+        _fails[uid] = recent + [now]
+        return web.json_response({'ok': False, 'msg': 'ID ya password galat hai'})
+    _fails.pop(uid, None)
+    return web.json_response({'ok': True, 'token': make_web_token(uid)})
+
+# ── GOOGLE LOGIN + ADMIN APPROVAL ───────────────────
+GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '').strip()
+
+def _g_query(sql, params=()):
+    conn = sqlite3.connect(DATABASE_PATH)
+    conn.execute('CREATE TABLE IF NOT EXISTS google_users (uid INTEGER PRIMARY KEY, email TEXT, name TEXT, status TEXT, created TEXT)')
+    rows = conn.execute(sql, params).fetchall()
+    conn.commit()
+    conn.close()
+    return rows
+
+def google_uid(sub):
+    # negative number, taaki Telegram ID se kabhi na takraye
+    return -int(hashlib.sha256(sub.encode()).hexdigest()[:13], 16)
+
+def google_status(uid):
+    row = _g_query('SELECT status FROM google_users WHERE uid = ?', (uid,))
+    return row[0][0] if row else None
+
+def web_status(uid):
+    # Telegram wale user pehle jaise; Google wale ko admin approval chahiye
+    return 'approved' if uid > 0 else (google_status(uid) or 'pending')
+
+def google_users():
+    return [{'id': u, 'email': e, 'name': n, 'status': st} for u, e, n, st in
+            _g_query("SELECT uid, email, name, status FROM google_users ORDER BY status = 'pending' DESC, created DESC LIMIT 300")]
+
+def valid_google_claims(info):
+    try:
+        return bool(GOOGLE_CLIENT_ID and info['sub'] and info['aud'] == GOOGLE_CLIENT_ID
+                    and info['iss'] in ('accounts.google.com', 'https://accounts.google.com')
+                    and int(info['exp']) > time.time()
+                    and str(info.get('email_verified')).lower() == 'true')
+    except Exception:
+        return False
+
+async def verify_google(credential):
+    # Google khud signature check karta hai; baaki baatein hum check karte hain
+    async with aiohttp.ClientSession() as session:
+        async with session.post('https://oauth2.googleapis.com/tokeninfo', data={'id_token': credential},
+                                timeout=aiohttp.ClientTimeout(total=15)) as r:
+            if r.status != 200:
+                return None
+            info = await r.json()
+    return info if valid_google_claims(info) else None
+
+async def my_google(request):
+    try:
+        credential = str((await request.json())['credential'])[:4000]
+        info = await verify_google(credential)
+    except Exception as e:
+        logger.warning(f"Google login error: {type(e).__name__}")
+        info = None
+    if not info:
+        return web.json_response({'ok': False, 'msg': 'Google login fail hua'})
+    uid = google_uid(info['sub'])
+    if uid in banned_users:
+        return web.json_response({'ok': False, 'msg': 'Tum banned ho'})
+    email, name = info.get('email', ''), info.get('name', '')[:80]
+    if google_status(uid) is None:
+        _g_query('INSERT INTO google_users VALUES (?, ?, ?, ?, ?)', (uid, email, name, 'pending', datetime.now().isoformat()))
+        for admin in list(admin_ids):
+            try:
+                await bot.send_message(admin, f"🆕 Naya Google user approval maang raha hai:\n{email}\nAdmin panel → Approvals")
+            except Exception:
+                pass
+    return web.json_response({'ok': True, 'token': make_web_token(uid)})
+
+async def my_config(request):
+    return web.json_response({'google': GOOGLE_CLIENT_ID})
+
+def _web_user(request):
+    h = request.headers.get('Authorization', '')
+    uid = read_web_token(h[7:]) if h.startswith('Bearer ') else None
+    return None if uid in banned_users else uid
+
+def _owns(uid, name):
+    return any(f[0] == name for f in user_files.get(uid, []))
+
+def _is_running(key):
+    info = bot_scripts.get(key)
+    return bool(info) and info['process'].poll() is None
+
+def _register(uid, name):
+    ftype = os.path.splitext(name)[1].lower()[1:]
+    user_files[uid] = [f for f in user_files.get(uid, []) if f[0] != name] + [(name, ftype)]
+    _db('INSERT OR REPLACE INTO user_files (user_id, file_name, file_type, upload_date) VALUES (?, ?, ?, ?)',
+        (uid, name, ftype, datetime.now().isoformat()))
+
+def _unregister(uid, name):
+    user_files[uid] = [f for f in user_files.get(uid, []) if f[0] != name]
+    if name in user_favorites.get(uid, []):
+        user_favorites[uid].remove(name)
+    _db('DELETE FROM user_files WHERE user_id = ? AND file_name = ?', (uid, name))
+    _db('DELETE FROM favorites WHERE user_id = ? AND file_name = ?', (uid, name))
+
+async def _web_run(uid, name):
+    key = f"{uid}_{name}"
+    path = UPLOAD_BOTS_DIR / str(uid) / name
+    ext = path.suffix.lower()
+    if ext not in ('.py', '.js') or not path.is_file():
+        return False, 'Ye file run nahi ho sakti'
+    if _is_running(key) or key in _starting:
+        return False, 'Pehle se chal rahi hai'
+    _starting.add(key)
+    try:
+        _stop_script(key)   # band ho chuki purani entry hatao
+        note = ''
+        if ext == '.py':
+            _, failed = await asyncio.to_thread(install_missing_dependencies, path)
+            if failed:
+                note = f"[AUTO-INSTALLER] Failed to install: {', '.join(failed)}\n"
+        log_file = open(path.parent / f"{path.stem}.log", 'w')
+        log_file.write(note)
+        log_file.flush()
+        cmd = [sys.executable, str(path)] if ext == '.py' else ['node', str(path)]
+        process = subprocess.Popen(cmd, cwd=str(path.parent), env=script_env(),
+                                   stdout=log_file, stderr=log_file)
+        bot_scripts[key] = {'process': process, 'file_name': name, 'script_owner_id': uid,
+                            'start_time': datetime.now(), 'user_folder': str(path.parent),
+                            'type': ext[1:], 'log_file': log_file}
+        _db('UPDATE bot_stats SET stat_value = stat_value + 1 WHERE stat_name = ?', ('total_runs',))
+        bot_stats['total_runs'] = bot_stats.get('total_runs', 0) + 1
+        return True, 'Script chalu ho gayi'
+    finally:
+        _starting.discard(key)
+
+def _web_extract(uid, name):
+    folder = UPLOAD_BOTS_DIR / str(uid)
+    path = folder / name
+    if not zipfile.is_zipfile(path):
+        return False, 'ZIP file kharab hai'
+    count = 0
+    with zipfile.ZipFile(path) as z:
+        if sum(i.file_size for i in z.infolist()) > 5 * MAX_UPLOAD:
+            return False, 'ZIP ke andar ka data bahut bada hai'
+        z.extractall(folder)
+        for member in z.namelist():
+            base = os.path.basename(member)
+            if not base or base.startswith('.') or os.path.splitext(base)[1].lower() not in ('.py', '.js'):
+                continue
+            src = (folder / member).resolve()
+            if folder.resolve() not in src.parents or not src.is_file():
+                continue
+            if src != (folder / base).resolve():
+                src.replace(folder / base)
+            _register(uid, base)
+            count += 1
+    path.unlink()
+    _unregister(uid, name)
+    return True, f'{count} file(s) nikali gayi'
+
+async def my_api(request):
+    uid = _web_user(request)
+    if uid is None:
+        return web.json_response({'ok': False, 'msg': 'Login khatam. Dobara login karo.'}, status=401)
+    folder = UPLOAD_BOTS_DIR / str(uid)
+    files = [{'name': f[0], 'type': f[1], 'on': _is_running(f"{uid}_{f[0]}"),
+              'fav': f[0] in user_favorites.get(uid, []),
+              'size': (folder / f[0]).stat().st_size if (folder / f[0]).is_file() else 0}
+             for f in user_files.get(uid, [])]
+    return web.json_response({'ok': True, 'id': uid, 'locked': bot_locked, 'files': files, 'status': web_status(uid)})
+
+async def my_upload(request):
+    uid = _web_user(request)
+    if uid is None:
+        return web.json_response({'ok': False, 'msg': 'Login khatam. Dobara login karo.'}, status=401)
+    if web_status(uid) != 'approved':
+        return web.json_response({'ok': False, 'msg': 'Admin approval zaroori hai'}, status=403)
+    if bot_locked and uid not in admin_ids:
+        return web.json_response({'ok': False, 'msg': 'Bot maintenance mein hai'})
+    field = (await request.post()).get('file')
+    name = os.path.basename(getattr(field, 'filename', '') or '')
+    if not name or name.startswith('.') or os.path.splitext(name)[1].lower() not in ('.py', '.js', '.zip'):
+        return web.json_response({'ok': False, 'msg': 'Sirf .py, .js ya .zip file'})
+    data = field.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        return web.json_response({'ok': False, 'msg': 'File 20 MB se badi hai'})
+    folder = UPLOAD_BOTS_DIR / str(uid)
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(data)
+    _register(uid, name)
+    _db('UPDATE bot_stats SET stat_value = stat_value + 1 WHERE stat_name = ?', ('total_uploads',))
+    bot_stats['total_uploads'] = bot_stats.get('total_uploads', 0) + 1
+    return web.json_response({'ok': True, 'msg': f'{name} upload ho gayi'})
+
+async def my_action(request):
+    uid = _web_user(request)
+    if uid is None:
+        return web.json_response({'ok': False, 'msg': 'Login khatam. Dobara login karo.'}, status=401)
+    if web_status(uid) != 'approved':
+        return web.json_response({'ok': False, 'msg': 'Admin approval zaroori hai'}, status=403)
+    try:
+        d = await request.json()
+        act, name = d.get('action'), str(d.get('file', ''))
+        if not _owns(uid, name):        # sirf apni file
+            return web.json_response({'ok': False, 'msg': 'File nahi mili'}, status=404)
+        key = f"{uid}_{name}"
+        folder = UPLOAD_BOTS_DIR / str(uid)
+        if act in ('run', 'extract') and bot_locked and uid not in admin_ids:
+            ok, msg = False, 'Bot maintenance mein hai'
+        elif act == 'run':
+            ok, msg = await _web_run(uid, name)
+        elif act == 'stop':
+            ok = _stop_script(key)
+            msg = 'Script band ki' if ok else 'Script chal nahi rahi'
+        elif act == 'extract':
+            ok, msg = _web_extract(uid, name)
+        elif act == 'fav':
+            favs = user_favorites.setdefault(uid, [])
+            if name in favs:
+                favs.remove(name)
+                _db('DELETE FROM favorites WHERE user_id = ? AND file_name = ?', (uid, name))
+                ok, msg = True, 'Favorite se hataya'
+            else:
+                favs.append(name)
+                _db('INSERT OR IGNORE INTO favorites (user_id, file_name) VALUES (?, ?)', (uid, name))
+                ok, msg = True, 'Favorite mein joda'
+        elif act == 'delete':
+            _stop_script(key)
+            (folder / name).unlink(missing_ok=True)
+            _unregister(uid, name)
+            ok, msg = True, 'File delete ho gayi'
+        elif act == 'log':
+            log = folder / f"{Path(name).stem}.log"
+            text = log.read_text(errors='replace')[-5000:] if log.is_file() else ''
+            return web.json_response({'ok': True, 'log': text or '(Abhi koi output nahi)'})
+        else:
+            ok, msg = False, 'Unknown action'
+        return web.json_response({'ok': ok, 'msg': msg})
+    except Exception as e:
+        logger.error(f"Web action error: {e}")
+        return web.json_response({'ok': False, 'msg': 'Kuch galat ho gaya'}, status=500)
+
+MY_HTML = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#070818">
+<title>Sksefa HostBot</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#070818;color:#eef1ff;min-height:100vh;overflow-x:hidden}
+[hidden]{display:none!important}
+.sky{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(circle at 20% 10%,#3b1d8f 0,transparent 45%),radial-gradient(circle at 90% 35%,#0a5f8f 0,transparent 40%),#070818}
+.floor{position:absolute;left:-50%;right:-50%;bottom:-15%;height:55%;background-image:linear-gradient(#6d5cff55 1px,transparent 1px),linear-gradient(90deg,#6d5cff55 1px,transparent 1px);background-size:44px 44px;transform:perspective(320px) rotateX(62deg);animation:run 3s linear infinite;-webkit-mask-image:linear-gradient(transparent,#000 60%)}
+@keyframes run{to{background-position:0 44px}}
+main{max-width:640px;margin:auto;padding:16px 16px 100px}
+.stage{height:130px;display:flex;justify-content:center;align-items:center;perspective:600px}
+.cube{width:70px;height:70px;position:relative;transform-style:preserve-3d;animation:spin 9s linear infinite}
+.cube i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:30px;border:1px solid #9d8cff;background:#5b45e044;box-shadow:inset 0 0 22px #7d6bff,0 0 14px #5b45e0}
+@keyframes spin{from{transform:rotateX(-20deg) rotateY(0)}to{transform:rotateX(-20deg) rotateY(360deg)}}
+h1{text-align:center;margin:0 0 4px;font-size:28px;background:linear-gradient(90deg,#7df3ff,#b69cff,#ff8ad8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{text-align:center;color:#9aa3c7;font-size:13px;margin-bottom:16px}
+.box{background:linear-gradient(145deg,#ffffff17,#ffffff08);border:1px solid #ffffff22;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 12px 28px #0008,inset 0 1px 0 #ffffff22;backdrop-filter:blur(10px);transition:transform .15s}
+button,.link{font:inherit;color:#fff;border:0;border-radius:12px;padding:10px 14px;margin:8px 6px 0 0;background:#2a2d55;box-shadow:0 4px 0 #14152e;cursor:pointer}
+button:active,.link:active{transform:translateY(4px);box-shadow:none}
+.b{background:linear-gradient(135deg,#6d5cff,#1fa9ff);box-shadow:0 4px 0 #2c3a9e}.r{background:linear-gradient(135deg,#ff4d6d,#c9184a);box-shadow:0 4px 0 #7a0f2c}
+input{width:100%;padding:12px;margin-top:8px;font:inherit;background:#0a0b1ecc;color:#fff;border:1px solid #ffffff2e;border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stats .box{text-align:center;padding:14px 6px}.stats b{display:block;font-size:24px;color:#7df3ff}
+.link{display:block;text-decoration:none;margin:0 0 14px;padding:16px;font-weight:600;text-align:center}
+small{color:#9aa3c7}#msg{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#12a36b;padding:8px 16px;border-radius:20px;font-size:13px;z-index:9;max-width:90%}#msg:empty{display:none}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:280px;overflow:auto;background:#05060f;padding:10px;border-radius:10px}
+nav{position:fixed;bottom:10px;left:10px;right:10px;max-width:620px;margin:auto;display:flex;background:#12142eee;border:1px solid #ffffff22;border-radius:20px;padding:6px;box-shadow:0 10px 30px #000a}
+nav button{flex:1;margin:0;background:none;box-shadow:none;font-size:12px;padding:8px 2px}nav button.on{background:linear-gradient(135deg,#6d5cff,#1fa9ff)}
+body{background:#05040c}.sky{background:radial-gradient(circle at 15% 8%,#3a1a6e 0,transparent 42%),radial-gradient(circle at 92% 30%,#6b4a12 0,transparent 36%),#05040c}
+#stars{position:absolute;inset:0;width:100%;height:100%}.floor{background-image:linear-gradient(#e6b85c40 1px,transparent 1px),linear-gradient(90deg,#e6b85c40 1px,transparent 1px)}
+.stage{height:180px;perspective:700px}.orb{position:relative;width:96px;height:96px;transform-style:preserve-3d;animation:float 4s ease-in-out infinite}
+.core{position:absolute;inset:8px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:30px;color:#2b1a00;background:radial-gradient(circle at 32% 28%,#fff8dc,#f4c55a 38%,#8a5a0a 78%,#3a2402);box-shadow:0 0 40px #f4c55a88,0 18px 30px #000a}
+.ring{position:absolute;inset:-26px;border-radius:50%;border:2px solid transparent;border-top-color:#ffe29a;border-bottom-color:#a77bff}
+.r1{animation:o1 5s linear infinite}.r2{animation:o2 7s linear infinite}.r3{inset:-40px;animation:o3 11s linear infinite;opacity:.6}
+@keyframes o1{from{transform:rotateX(72deg) rotateZ(0)}to{transform:rotateX(72deg) rotateZ(360deg)}}
+@keyframes o2{from{transform:rotateY(68deg) rotateZ(0)}to{transform:rotateY(68deg) rotateZ(-360deg)}}
+@keyframes o3{from{transform:rotateX(60deg) rotateY(35deg) rotateZ(0)}to{transform:rotateX(60deg) rotateY(35deg) rotateZ(360deg)}}
+@keyframes float{50%{transform:translateY(-9px)}}
+h1{font-size:31px;letter-spacing:.5px;background:linear-gradient(100deg,#b8862b,#fff3c4,#e6b85c,#fff3c4,#b8862b);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 5s linear infinite}
+@keyframes shine{to{background-position:-250% 0}}
+.box{border:1px solid transparent;background:linear-gradient(160deg,#1b1730f2,#0d0b18f2) padding-box,linear-gradient(135deg,#f4c55acc,#ffffff14 35%,#ffffff0a 65%,#a77bffaa) border-box;border-radius:22px}
+section:not([hidden]) .box,#login:not([hidden]){animation:rise .5s ease backwards}@keyframes rise{from{opacity:0;translate:0 18px}}
+.b,nav button.on{background:linear-gradient(135deg,#fff0b8,#e6b04a 55%,#b57a16);color:#2b1a00;font-weight:700}.b{box-shadow:0 4px 0 #6e4a0c,0 8px 20px #e6b04a44}
+.stats b{color:#ffd978;font-size:28px}input{border-color:#e6b85c44}input:focus{outline:2px solid #e6b85c}
+input::file-selector-button{background:#2a2442;color:#ffe29a;border:1px solid #e6b85c66;border-radius:8px;padding:6px 10px;margin-right:10px}
+nav{background:#0f0c1cf2;border-color:#e6b85c55}#msg{background:#e6b04a;color:#2b1a00;font-weight:700}
+.shine{position:relative;overflow:hidden;border-radius:14px;padding:12px;margin-top:12px;display:flex;justify-content:center;background:linear-gradient(135deg,#fff0b8,#e6b04a,#8a5a0a);box-shadow:0 0 24px #e6b04a66}
+.shine:after{content:'';position:absolute;top:0;bottom:0;width:40px;left:-60px;background:#ffffffaa;transform:skewX(-20deg);animation:sweep 2.6s infinite;pointer-events:none}
+@keyframes sweep{60%,100%{left:120%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><div class="sky"><div class="floor"></div><canvas id="stars"></canvas></div><div id="msg"></div><main>
+<div class="stage"><div class="orb"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="core">SK</span></div></div>
+<h1>Sksefa HostBot</h1><div class="sub" id="who">Script Runner • by sksefa.official</div>
+<div id="login" class="box" hidden><b>🔐 Login</b>
+<div class="shine" id="gwrap" hidden><div id="gbtn"></div></div><p><small>— ya Telegram ID se —</small></p>
+<input id="lid" placeholder="Telegram ID" inputmode="numeric" autocomplete="username">
+<input id="lpw" type="password" placeholder="Password" autocomplete="current-password">
+<button class="b" id="go">Login</button>
+<p><small>Naye ho? Telegram bot mein <b>/setpass tumhara_password</b> bhejo. ID /start karne par dikhta hai.</small></p></div>
+<div id="wait" class="box" hidden><b>⏳ <span id="wt"></span></b><p><small id="wm"></small></p><button id="again" class="b">Dobara check karo</button><button id="out2">Logout</button></div>
+<div id="app" hidden>
+<section data-p="home"><div class="stats"><div class="box"><b id="sf">0</b><small>Files</small></div><div class="box"><b id="sr">0</b><small>Running</small></div><div class="box"><b id="sv">0</b><small>Favorites</small></div></div>
+<div class="box"><b>📤 Upload File</b><input type="file" id="f" accept=".py,.js,.zip"><button class="b" id="up">Upload</button></div>
+<div class="box"><b>⚡ Speed Test</b><br><button id="ping">Test karo</button> <span id="ms"></span></div></section>
+<section data-p="files" hidden><input id="q" placeholder="🔍 File search karo" style="margin:0 0 14px"><div id="list"></div><div class="box" id="logbox" hidden><b id="logname"></b><pre id="log"></pre></div></section>
+</div>
+<section id="links" data-p="links" hidden></section>
+<section data-p="help" hidden><div class="box"><b>ℹ️ Kaise use karein</b><p>1️⃣ .py, .js ya .zip upload karo<br>2️⃣ Files mein jao, ▶️ Run dabao<br>3️⃣ 📋 Logs mein output dekho<br>4️⃣ ZIP ko pehle 📦 Extract karo</p><button id="out" class="r">Logout</button></div></section>
+</main><nav><button class="on" data-t="home">🏠<br>Home</button><button data-t="files">📁<br>Files</button><button data-t="links">🔗<br>Links</button><button data-t="help">ℹ️<br>Help</button></nav>
+<script>
+const $=i=>document.getElementById(i);let T='',D=null,P='home';
+function save(v){T=v;try{v?localStorage.setItem('t',v):localStorage.removeItem('t')}catch(e){}}
+if(location.hash.length>1){save(location.hash.slice(1));history.replaceState(null,'',location.pathname)}else{try{T=localStorage.getItem('t')||''}catch(e){}}
+let timer;const say=m=>{$('msg').textContent=m||'';clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)};
+function view(){const signed=!!(T&&D),inside=signed&&D.status=='approved';$('login').hidden=signed||P=='links';$('app').hidden=!inside;
+$('wait').hidden=!signed||inside||P=='links';if(signed&&!inside){const no=D.status=='rejected';$('wt').textContent=no?'Request reject ho gayi':'Approval pending';$('wm').textContent=no?'Admin se Links tab se contact karo.':'Admin approve karega, tab upload aur run kar paoge.'}
+document.querySelectorAll('section[data-p]').forEach(s=>s.hidden=s.dataset.p!=P||(!inside&&P!='links'));
+document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==P))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{P=b.dataset.t;view()});
+async function api(url,opt={}){opt.headers=Object.assign({Authorization:'Bearer '+T},opt.headers||{});
+const r=await fetch(url,opt);if(r.status==401){save('');D=null;view()}return r.json()}
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+async function act(action,file){if(action=='delete'&&!confirm(file+' delete karein?'))return;if(action=='run')say('Chalu kar rahe hain, ruko...');
+try{const j=await api('/my/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,file})});
+if(action=='log'&&j.ok){$('logbox').hidden=false;$('logname').textContent=file;$('log').textContent=j.log;$('logbox').scrollIntoView();return}say(j.msg);load()}catch(e){say('Network error')}}
+function list(){const L=$('list');L.replaceChildren();const q=$('q').value.toLowerCase();
+const items=D.files.filter(f=>f.name.toLowerCase().includes(q)).sort((a,b)=>b.fav-a.fav);
+if(!items.length)L.append(el('div','Koi file nahi','box'));
+for(const f of items){const d=el('div','','box');d.append(el('b',(f.on?'🟢 ':'⚪ ')+f.name),el('br'),el('small',f.type.toUpperCase()+' • '+(f.size/1024).toFixed(1)+' KB'),el('br'));
+const btn=(t,a,c)=>{const b=el('button',t,c);b.onclick=()=>act(a,f.name);d.append(b)};
+if(f.type=='zip')btn('📦 Extract','extract','b');else{f.on?btn('🛑 Stop','stop','r'):btn('▶️ Run','run','b');btn('📋 Logs','log')}
+btn(f.fav?'⭐':'☆','fav');btn('🗑️','delete');L.append(d)}}
+function links(items){const L=$('links');L.replaceChildren();for(const [t,u] of items){const a=el('a',t,'link b');a.href=u;a.target='_blank';a.rel='noopener';L.append(a)}}
+async function load(){fetch('/my/links').then(r=>r.json()).then(links).catch(()=>{});
+if(!T){D=null;view();return}try{const j=await api('/my/api');if(!j.ok){say(j.msg);view();return}D=j;$('who').textContent=(j.id>0?'Your ID: '+j.id:'Google account')+(j.locked?' • 🔒 Maintenance':' • ✅ Active');
+$('sf').textContent=j.files.length;$('sr').textContent=j.files.filter(f=>f.on).length;$('sv').textContent=j.files.filter(f=>f.fav).length;list();view()}catch(e){say('Load error')}}
+$('q').oninput=()=>D&&list();
+$('go').onclick=async()=>{say('Check kar rahe hain...');try{const r=await fetch('/my/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:$('lid').value,password:$('lpw').value})});
+const j=await r.json();if(!j.ok)return say(j.msg);save(j.token);$('lpw').value='';load()}catch(e){say('Network error')}};
+$('out').onclick=()=>{save('');D=null;P='home';$('logbox').hidden=true;view()};
+$('up').onclick=async()=>{const f=$('f').files[0];if(!f)return say('Pehle file chuno');const d=new FormData();d.append('file',f);say('Upload ho rahi hai...');
+try{const j=await api('/my/upload',{method:'POST',body:d});say(j.msg);$('f').value='';load()}catch(e){say('Upload fail')}};
+$('ping').onclick=async()=>{const s=performance.now();try{await fetch('/health',{cache:'no-store'});$('ms').textContent=Math.round(performance.now()-s)+' ms'}catch(e){$('ms').textContent='Fail'}};
+document.addEventListener('pointermove',e=>{const c=e.target.closest('.box');if(!c||c.id=='logbox'||e.pointerType!='mouse')return;const r=c.getBoundingClientRect();c.style.transform=`perspective(700px) rotateX(${((e.clientY-r.top)/r.height-.5)*-6}deg) rotateY(${((e.clientX-r.left)/r.width-.5)*6}deg)`;c.onpointerleave=()=>c.style.transform=''});
+const cv=$('stars'),cx=cv.getContext('2d');let st=[];
+function size(){cv.width=innerWidth;cv.height=innerHeight;st=Array.from({length:60},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:Math.random()*1.6+.3,v:Math.random()*.25+.05}))}
+function draw(){cx.clearRect(0,0,cv.width,cv.height);cx.fillStyle='#ffe7ab';for(const p of st){p.y-=p.v;if(p.y<0)p.y=cv.height;cx.globalAlpha=p.r/2;cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(draw)}
+addEventListener('resize',size);size();draw();
+$('again').onclick=()=>load();
+$('out2').onclick=()=>$('out').onclick();
+async function googleSetup(){try{const c=await (await fetch('/my/config')).json();if(!c.google)return;const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';
+sc.onload=()=>{google.accounts.id.initialize({client_id:c.google,callback:async res=>{say('Check kar rahe hain...');try{const r=await fetch('/my/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:res.credential})});
+const j=await r.json();if(!j.ok)return say(j.msg);save(j.token);load()}catch(e){say('Network error')}}});
+$('gwrap').hidden=false;google.accounts.id.renderButton($('gbtn'),{theme:'filled_black',size:'large',shape:'pill',text:'signin_with'})};document.head.append(sc)}catch(e){}}
+googleSetup();
+view();load();setInterval(()=>T&&load(),15000);
+</script></body></html>"""
+
+async def my_links(request):
+    items = [('📢 Telegram Channel', UPDATE_CHANNEL),
+             ('👥 Telegram Group', os.getenv('GROUP_URL', '')),
+             ('💬 Telegram DM', 'https://t.me/' + YOUR_USERNAME.lstrip('@')),
+             ('📸 Instagram', YOUTUBE_CHANNEL)]
+    return web.json_response([i for i in items if i[1].startswith('https://')])
+
+async def my_page(request):
+    return web.Response(text=MY_HTML, content_type='text/html',
+                        headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+
 async def keep_alive():
     """Render free service ko sone se bachane ke liye khud ko ping karta hai"""
     url = os.getenv('RENDER_EXTERNAL_URL')
@@ -2517,13 +2997,22 @@ async def keep_alive():
         await asyncio.sleep(600)  # har 10 minute
 
 async def web_server():
-    app = web.Application()
+    app = web.Application(client_max_size=MAX_UPLOAD + 1024 * 1024)
     
     async def health(request):
         return web.Response(text="ok")
     
     app.router.add_get('/', landing_page)
     app.router.add_get('/health', health)
+    app.router.add_get('/my', my_page)
+    app.router.add_get('/my/links', my_links)
+    app.router.add_get('/my/config', my_config)
+    app.router.add_post('/my/google', my_google)
+    app.router.add_get('/login', my_page)
+    app.router.add_post('/my/login', my_login)
+    app.router.add_get('/my/api', my_api)
+    app.router.add_post('/my/upload', my_upload)
+    app.router.add_post('/my/action', my_action)
     app.router.add_get('/admin', admin_page)
     app.router.add_get('/admin/api', panel_api)
     app.router.add_post('/admin/action', panel_action)
