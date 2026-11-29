@@ -336,7 +336,7 @@ def build_welcome_text(user_id: int, full_name: str) -> str:
 📢 <b>Updates:</b> {UPDATE_CHANNEL}
 📸 <b>Instagram:</b> {YOUTUBE_CHANNEL}
 
-⚡ <b>Developed by</b> @sksefa.official
+⚡ <b>Developed by</b> <a href="https://instagram.com/sksefa.official">sksefa.official</a>
 🔒 <b>Version:</b> 2.0"""
 
 @dp.message(Command("start"))
